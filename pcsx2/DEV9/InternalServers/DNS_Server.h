@@ -6,10 +6,6 @@
 #include <unordered_map>
 #include <functional>
 
-#ifdef _WIN32
-#include <minwinbase.h>
-#endif
-
 #include "DEV9/SimpleQueue.h"
 
 #include "DEV9/PacketReader/IP/IP_Packet.h"
