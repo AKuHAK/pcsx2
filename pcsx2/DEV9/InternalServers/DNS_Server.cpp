@@ -6,6 +6,7 @@
 #include <thread>
 
 #ifdef _WIN32
+#include "common/RedtapeWindows.h"
 #include <ws2tcpip.h>
 #elif defined(__POSIX__)
 //Note that getaddrinfo_a() exists which allows asynchronous operation
