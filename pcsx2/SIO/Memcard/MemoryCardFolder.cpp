@@ -24,6 +24,7 @@
 #include "svnrev.h"
 
 #include <sstream>
+#include <chrono>
 #include <mutex>
 #include <optional>
 
