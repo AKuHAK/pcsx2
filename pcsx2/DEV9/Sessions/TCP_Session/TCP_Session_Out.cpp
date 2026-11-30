@@ -204,6 +204,13 @@ namespace Sessions
 				errno);
 #endif
 
+#ifdef SO_NOSIGPIPE
+		// A send() to a socket the host side has closed raises SIGPIPE, which kills the emulator on macOS.
+		constexpr int noSigPipe = 1;
+		if (setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, sizeof(noSigPipe)) != 0)
+			Console.Error("DEV9: TCP: Failed to set SO_NOSIGPIPE. Error: %d", errno);
+#endif
+
 		sockaddr_in endpoint{};
 		endpoint.sin_family = AF_INET;
 		endpoint.sin_addr = std::bit_cast<in_addr>(destIP);
