@@ -35,7 +35,7 @@ jobs:
     name: ${{ inputs.jobName }}
     runs-on: ${{ inputs.os }}
     # Set some sort of timeout in the event of run-away builds.  We are limited on concurrent jobs so, get rid of them.
-    timeout-minutes: 90
+    timeout-minutes: 180
     env:
       POWERSHELL_TELEMETRY_OPTOUT: 1
       CCACHE_BASEDIR: ${{ github.workspace }}
@@ -127,7 +127,7 @@ jobs:
           cmake -DCMAKE_PREFIX_PATH="$HOME/deps" \
                 -DCMAKE_BUILD_TYPE=Release \
                 -DCMAKE_OSX_ARCHITECTURES="${{ inputs.architecture }}" \
-                -DDISABLE_ADVANCE_SIMD=ON \
+                -DDISABLE_ADVANCE_SIMD=${{ inputs.architecture == 'x86_64' && 'ON' || 'OFF' }} \
                 -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON \
                 -DUSE_LINKED_FFMPEG=ON \
                 -DCMAKE_C_COMPILER_LAUNCHER=ccache \
@@ -143,7 +143,10 @@ jobs:
           ccache -z
           make -j$(getconf _NPROCESSORS_ONLN) # macOS doesn't use make install
           ccache -s
-          # Ensure there's no global constructors in multi-isa files
+      - name: Check multi-ISA objects for global constructors
+        if: inputs.architecture == 'x86_64'
+        working-directory: build
+        run: |
           for dir in */CMakeFiles/GS-{avx,avx2}.dir; do
             if find "$dir" -name "*.o" | xargs nm | grep _GLOBAL_; then
               echo "::error::Multi-isa files must not have global constructors!"
