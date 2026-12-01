@@ -13,6 +13,10 @@ on:
         required: false
         type: string
         default: macos-14
+      architecture:
+        required: false
+        type: string
+        default: x86_64
       patchesUrl:
         required: false
         type: string
@@ -56,8 +60,14 @@ jobs:
           echo "#define DEFAULT_UPDATER_CHANNEL \"stable\"" > ./pcsx2-qt/DefaultUpdaterChannel.h
           cat ./pcsx2-qt/DefaultUpdaterChannel.h
 
-      - name: Use Xcode 15.2
-        run: sudo xcode-select -s /Applications/Xcode_15.2.app
+      - name: Select Xcode
+        run: |
+          if [[ -d /Applications/Xcode_15.2.app ]]; then
+            sudo xcode-select -s /Applications/Xcode_15.2.app
+          else
+            echo "::notice::Xcode 15.2 is not installed; using the runner's default Xcode."
+            xcodebuild -version
+          fi
 
       - name: Prepare Artifact Metadata
         id: artifact-metadata
@@ -85,17 +95,20 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/deps
-          key: ${{ inputs.os }} deps ${{ hashFiles('.github/workflows/scripts/macos/build-dependencies.sh') }}
+          key: ${{ inputs.os }} ${{ inputs.architecture }} deps ${{ hashFiles('.github/workflows/scripts/macos/build-dependencies.sh') }}
 
       - name: Build Dependencies
         if: steps.cache-deps.outputs.cache-hit != 'true'
+        env:
+          ARCHITECTURE: ${{ inputs.architecture }}
         run: |
-          .github/workflows/scripts/macos/build-dependencies.sh "$HOME/deps"
+          .github/workflows/scripts/macos/build-dependencies.sh "$HOME/deps" "$ARCHITECTURE"
 
       - name: Download patches
         run: |
           cd bin/resources
-          aria2c -Z "${{ inputs.patchesUrl }}/patches.zip"
+          curl --fail --location --retry 5 --retry-all-errors --retry-delay 2 \
+            --output patches.zip "${{ inputs.patchesUrl }}/patches.zip"
 
       # -- SETUP CCACHE - https://cristianadam.eu/20200113/speeding-up-c-plus-plus-github-actions-using-ccache/
       - name: Prepare ccache timestamp
@@ -106,14 +119,14 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .ccache
-          key: ${{ inputs.os }} ccache ${{ steps.ccache_cache_timestamp.outputs.timestamp }}
-          restore-keys: ${{ inputs.os }} ccache
+          key: ${{ inputs.os }} ${{ inputs.architecture }} ccache ${{ steps.ccache_cache_timestamp.outputs.timestamp }}
+          restore-keys: ${{ inputs.os }} ${{ inputs.architecture }} ccache
 
       - name: Generate CMake Files
         run: |
           cmake -DCMAKE_PREFIX_PATH="$HOME/deps" \
                 -DCMAKE_BUILD_TYPE=Release \
-                -DCMAKE_OSX_ARCHITECTURES="x86_64" \
+                -DCMAKE_OSX_ARCHITECTURES="${{ inputs.architecture }}" \
                 -DDISABLE_ADVANCE_SIMD=ON \
                 -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON \
                 -DUSE_LINKED_FFMPEG=ON \

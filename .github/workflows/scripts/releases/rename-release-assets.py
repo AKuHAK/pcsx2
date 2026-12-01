@@ -11,6 +11,8 @@ for dir_name in os.listdir(scan_dir):
   asset_name = "pcsx2-{}".format(tag)
   if "macos" in dir_name.lower():
     asset_name += "-macos"
+    if "arm64" in dir_name.lower():
+      asset_name += "-arm64"
   elif "linux" in dir_name.lower():
     if "flatpak" in dir_name.lower():
       asset_name += "-linux-flatpak-x64"
