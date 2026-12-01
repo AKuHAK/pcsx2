@@ -91,9 +91,11 @@ jobs:
 
       - name: Download patches
         shell: cmd
+        env:
+          PATCHES_URL: ${{ inputs.patchesUrl }}
         run: |
           cd bin/resources
-          aria2c -Z "${{ inputs.patchesUrl }}/patches.zip"
+          curl.exe --fail --location --retry 5 --retry-all-errors --retry-delay 2 --output patches.zip "%PATCHES_URL%/patches.zip"
 
       - name: Cache Dependencies
         id: cache-deps
