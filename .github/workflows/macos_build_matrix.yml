@@ -17,3 +17,14 @@ jobs:
       jobName: "MacOS Build"
       artifactPrefixName: "PCSX2-macos-Qt"
     secrets: inherit
+
+  build_macos_qt_arm64:
+    name: "ARM64"
+    if: github.repository != 'PCSX2/pcsx2' || github.event_name == 'pull_request'
+    uses: ./.github/workflows/macos_build.yml
+    with:
+      jobName: "MacOS ARM64 Build"
+      artifactPrefixName: "PCSX2-macos-Qt-arm64"
+      os: macos-15
+      architecture: arm64
+    secrets: inherit
