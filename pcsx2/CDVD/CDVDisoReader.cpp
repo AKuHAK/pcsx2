@@ -7,6 +7,9 @@
 #include "common/Assertions.h"
 #include "common/Console.h"
 #include "common/Error.h"
+#include "common/FileSystem.h"
+#include "common/Path.h"
+#include "common/StringUtil.h"
 
 #include <cstring>
 #include <array>
@@ -18,9 +21,53 @@ static int pmode, cdtype;
 static s32 layer1start = -1;
 static bool layer1searched = false;
 
+// Track list from a cue sheet (single FILE, raw 2352-byte sectors): start LSN and TOC control byte.
+static std::vector<std::pair<u32, u8>> cueTracks;
+
+static bool ParseCueSheet(const std::string& cue, std::string* bin, Error* error)
+{
+	const std::optional<std::string> text = FileSystem::ReadFileToString(cue.c_str());
+	if (!text.has_value())
+	{
+		Error::SetStringFmt(error, "Failed to read cue sheet '{}'", Path::GetFileName(cue));
+		return false;
+	}
+
+	u8 type = CDVD_MODE1_TRACK;
+	for (const std::string_view line : StringUtil::SplitString(text.value(), '\n'))
+	{
+		const std::string_view l = StringUtil::StripWhitespace(line);
+		if (StringUtil::StartsWithNoCase(l, "FILE ") && bin->empty())
+		{
+			const size_t q1 = l.find('"'), q2 = l.rfind('"');
+			if (q1 != std::string_view::npos && q2 > q1)
+				*bin = Path::Combine(Path::GetDirectory(cue), l.substr(q1 + 1, q2 - q1 - 1));
+		}
+		else if (StringUtil::StartsWithNoCase(l, "TRACK "))
+		{
+			type = (l.find("AUDIO") != std::string_view::npos) ? CDVD_AUDIO_TRACK : CDVD_MODE1_TRACK;
+		}
+		else if (StringUtil::StartsWithNoCase(l, "INDEX 01 "))
+		{
+			unsigned m = 0, sec = 0, f = 0;
+			if (std::sscanf(std::string(l.substr(9)).c_str(), "%u:%u:%u", &m, &sec, &f) == 3)
+				cueTracks.emplace_back((m * 60 + sec) * 75 + f, type);
+		}
+	}
+
+	if (bin->empty() || cueTracks.empty() || cueTracks.size() > 99)
+	{
+		cueTracks.clear();
+		Error::SetStringFmt(error, "Unsupported cue sheet '{}'", Path::GetFileName(cue));
+		return false;
+	}
+	return true;
+}
+
 static void ISOclose()
 {
 	iso.Close();
+	cueTracks.clear();
 }
 
 static bool ISOopen(std::string filename, Error* error)
@@ -33,8 +80,19 @@ static bool ISOopen(std::string filename, Error* error)
 		return false;
 	}
 
+	if (StringUtil::EndsWithNoCase(filename, ".cue"))
+	{
+		std::string bin;
+		if (!ParseCueSheet(filename, &bin, error))
+			return false;
+		filename = std::move(bin);
+	}
+
 	if (!iso.Open(std::move(filename), error))
+	{
+		cueTracks.clear();
 		return false;
+	}
 
 	switch (iso.GetType())
 	{
@@ -87,7 +145,7 @@ static s32 ISOreadSubQ(u32 lsn, cdvdSubQ* subq)
 static s32 ISOgetTN(cdvdTN* Buffer)
 {
 	Buffer->strack = 1;
-	Buffer->etrack = 1;
+	Buffer->etrack = cueTracks.empty() ? 1 : static_cast<u8>(cueTracks.size());
 
 	return 0;
 }
@@ -97,6 +155,13 @@ static s32 ISOgetTD(u8 Track, cdvdTD* Buffer)
 	if (Track == 0)
 	{
 		Buffer->lsn = iso.GetBlockCount();
+	}
+	else if (!cueTracks.empty())
+	{
+		if (Track > cueTracks.size())
+			return -1;
+		Buffer->lsn = cueTracks[Track - 1].first;
+		Buffer->type = cueTracks[Track - 1].second;
 	}
 	else
 	{
