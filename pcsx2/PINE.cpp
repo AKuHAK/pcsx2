@@ -3,7 +3,10 @@
 
 #include "BuildVersion.h"
 #include "Common.h"
+#include "GS.h"
+#include "GS/GSCapture.h"
 #include "Host.h"
+#include "MTGS.h"
 #include "Elfheader.h"
 #include "SaveState.h"
 #include "PINE.h"
@@ -159,6 +162,10 @@ namespace PINEServer
 		MsgUUID = 0xD, /**< Returns the game UUID. */
 		MsgGameVersion = 0xE, /**< Returns the game verion. */
 		MsgStatus = 0xF, /**< Returns the emulator status. */
+	// Fork extensions (not in upstream PINE).
+	MsgCaptureStart = 0x80, /**< Starts video capture; arg: NUL-terminated path, empty = default name. */
+	MsgCaptureStop = 0x81, /**< Stops video capture. */
+	MsgCaptureStatus = 0x82, /**< Returns u32 1 if capturing, else 0. */
 		MsgUnimplemented = 0xFF /**< Unimplemented IPC message. */
 	};
 
@@ -743,6 +750,50 @@ PINEServer::IPCBuffer PINEServer::ParseCommand(std::span<u8> buf, std::vector<u8
 				}
 
 				ToResultVector(ret_buffer, status, ret_cnt);
+				ret_cnt += 4;
+				break;
+			}
+			case MsgCaptureStart:
+			{
+				// The encoder needs the TV refresh rate, unknown until the guest sets a video mode.
+				if (!VMManager::HasValidVM() || gsVideoMode == GS_VideoMode::Uninitialized)
+					goto error;
+				u32 len = 0;
+				while (buf_cnt + len < buf_size && buf[buf_cnt + len] != 0)
+					len++;
+				if (!SafetyChecks(buf_cnt, len + 1, ret_cnt, 0, buf_size)) [[unlikely]]
+					goto error;
+				std::string path(reinterpret_cast<const char*>(&buf[buf_cnt]), len);
+				buf_cnt += len + 1;
+				Host::RunOnCPUThread([path = std::move(path)]() mutable {
+					if (!VMManager::HasValidVM())
+						return;
+					MTGS::RunOnGSThread([path = std::move(path)]() mutable {
+						if (path.empty())
+							path = fmt::format("{}.{}", GSGetBaseVideoFilename(), GSConfig.CaptureContainer);
+						if (!GSBeginCapture(path))
+							Console.Error(fmt::format("PINE: failed to start capture to '{}'", path));
+					});
+					// Sync GS so audio starts together with video (same as EmuThread::beginCapture).
+					MTGS::WaitGS(false, false, false);
+				});
+				break;
+			}
+			case MsgCaptureStop:
+			{
+				if (!VMManager::HasValidVM())
+					goto error;
+				Host::RunOnCPUThread([]() {
+					if (VMManager::HasValidVM())
+						MTGS::RunOnGSThread(&GSEndCapture);
+				});
+				break;
+			}
+			case MsgCaptureStatus:
+			{
+				if (!SafetyChecks(buf_cnt, 0, ret_cnt, 4, buf_size)) [[unlikely]]
+					goto error;
+				ToResultVector(ret_buffer, static_cast<u32>(GSCapture::IsCapturing() ? 1 : 0), ret_cnt);
 				ret_cnt += 4;
 				break;
 			}

@@ -96,6 +96,8 @@ static bool s_test_config_and_exit = false;
 static bool s_run_setup_wizard = false;
 static bool s_cleanup_after_update = false;
 static bool s_boot_and_debug = false;
+static QString s_capture_path;
+static int s_capture_seconds = 0;
 static std::atomic_int s_vm_locked_with_dialog = 0;
 static std::string s_clipboard_cache;
 static std::mutex s_clipboard_cache_mutex;
@@ -942,6 +944,36 @@ void Host::OnVMStarted()
 {
 	g_emu_thread->updatePerformanceMetrics(true);
 	emit g_emu_thread->onVMStarted();
+
+	// -capture: start recording once, on the first VM start of this session.
+	if (!s_capture_path.isEmpty())
+	{
+		const QString path = std::exchange(s_capture_path, QString());
+		// The encoder needs the TV refresh rate, which is unknown until the guest sets a video mode.
+		QTimer* timer = new QTimer(g_emu_thread);
+		QObject::connect(timer, &QTimer::timeout, g_emu_thread, [timer, path]() {
+			if (!VMManager::HasValidVM())
+			{
+				timer->deleteLater();
+				return;
+			}
+			if (gsVideoMode == GS_VideoMode::Uninitialized)
+				return;
+			timer->deleteLater();
+			Console.WriteLn(fmt::format("Command-line capture to '{}' ({} s)", path.toStdString(), s_capture_seconds));
+			g_emu_thread->beginCapture(path);
+			if (s_capture_seconds > 0)
+			{
+				QTimer::singleShot(s_capture_seconds * 1000, g_emu_thread, []() {
+					g_emu_thread->endCapture();
+					// Batch mode exits once the VM is gone; shutdown also finalizes the file.
+					if (s_batch_mode)
+						g_emu_thread->shutdownVM(false);
+				});
+			}
+		});
+		timer->start(50);
+	}
 }
 
 void Host::OnVMDestroyed()
@@ -2164,6 +2196,8 @@ void QtHost::PrintCommandLineHelp(const std::string_view progname)
 	std::fprintf(stderr, "  -debugger: Open debugger and break on entry point.\n");
 	std::fprintf(stderr, "  -turbo: Enters turbo (fast forward) mode after starting.\n");
 	std::fprintf(stderr, "  -unlimited: Enters unlimited (fast forward) mode after starting.\n");
+	std::fprintf(stderr, "  -capture <file>: Starts video/audio capture to file (container by extension) when the VM starts.\n");
+	std::fprintf(stderr, "  -capture-seconds <n>: Stops -capture after n wall-clock seconds; with -batch/-nogui also shuts down and exits.\n");
 #ifdef ENABLE_RAINTEGRATION
 	std::fprintf(stderr, "  -raintegration: Use RAIntegration instead of built-in achievement support.\n");
 #endif
@@ -2325,6 +2359,16 @@ bool QtHost::ParseCommandLineOptions(const QStringList& args, std::shared_ptr<VM
 			else if (CHECK_ARG(QStringLiteral("-turbo")))
 			{
 				AutoBoot(autoboot)->start_turbo = true;
+				continue;
+			}
+			else if (CHECK_ARG_PARAM(QStringLiteral("-capture")))
+			{
+				s_capture_path = QDir(QDir::currentPath()).absoluteFilePath(*(++it));
+				continue;
+			}
+			else if (CHECK_ARG_PARAM(QStringLiteral("-capture-seconds")))
+			{
+				s_capture_seconds = std::max((++it)->toInt(), 0);
 				continue;
 			}
 			else if (CHECK_ARG(QStringLiteral("-unlimited")))

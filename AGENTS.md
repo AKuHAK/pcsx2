@@ -68,3 +68,19 @@ Build the dependencies using the same script as the Linux CI release builds:
 
 ```sh
 .github/workflows/scripts/linux/build-dependencies-qt.sh deps
+## Video Capture from the Command Line (fork)
+Codec, container settings and resolution come from `PCSX2.ini`
+(`[EmuCore/GS]` `EnableVideoCapture`, `VideoCaptureCodec`, ...); the muxer is
+chosen by the file extension. Capture starts only once the guest has set a
+video mode. The video uses emulated frame timing, so it is shorter than the
+wall-clock time when emulation runs below full speed.
+
+- `-capture <file>`: start recording when the VM starts.
+- `-capture-seconds <n>`: stop after `n` wall-clock seconds; with `-batch` or
+  `-nogui` PCSX2 also shuts down the VM and exits, which finalizes the file.
+  Example: `PCSX2 -batch -bios -capture out.mp4 -capture-seconds 30`.
+- PINE extensions (fork only, socket `$TMPDIR/pcsx2.sock`):
+  `0x80` start (argument: NUL-terminated path; empty uses the default name in
+  `videos/`), `0x81` stop, `0x82` status (u32, 1 while capturing). Start fails
+  when no VM runs or no video mode is set yet. Client:
+  `server/tools/pine_capture.py start|stop|status|record <file> <seconds>`.
