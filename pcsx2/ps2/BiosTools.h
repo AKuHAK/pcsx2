@@ -98,6 +98,7 @@ extern bool AllowParams2;
 extern u32 BiosChecksum;
 extern std::string BiosDescription;
 extern std::string BiosZone;
+extern char BiosConsoleType;
 
 // This function returns part of EXTINFO data of the BIOS rom
 // This module contains information about Sony build environment at offst 0x10

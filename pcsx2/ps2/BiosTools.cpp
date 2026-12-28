@@ -45,6 +45,7 @@ bool AllowParams1;
 bool AllowParams2;
 std::string BiosDescription;
 std::string BiosZone;
+char BiosConsoleType = 'C';
 std::string BiosSerial;
 std::string BiosPath;
 BiosDebugInformation CurrentBiosInformation;
@@ -77,7 +78,7 @@ void ReadOSDConfigParames()
 	configParams2.language = configParams1.language;
 }
 
-static bool LoadBiosVersion(std::FILE* fp, u32& version, std::string& description, u32& region, std::string& zone, std::string& serial)
+static bool LoadBiosVersion(std::FILE* fp, u32& version, std::string& description, u32& region, std::string& zone, std::string& serial, char& consoleType)
 {
 	romdir rd;
 	for (u32 i = 0; i < 512 * 1024; i++)
@@ -182,6 +183,7 @@ static bool LoadBiosVersion(std::FILE* fp, u32& version, std::string& descriptio
 
 		version = static_cast<u32>(strtol(vermaj, (char**)NULL, 0) << 8);
 		version |= strtol(vermin, (char**)NULL, 0);
+		consoleType = romver[5];
 
 		Console.WriteLn("BIOS Found: %s", description.c_str());
 	}
@@ -292,7 +294,8 @@ bool IsBIOS(const char* filename, u32& version, std::string& description, u32& r
 
 	// FPS2BIOS is smaller and of variable size
 	//if (inway.Length() < 512*1024) return false;
-	return LoadBiosVersion(fp.get(), version, description, region, zone, serial);
+	char consoleType = 'C';
+	return LoadBiosVersion(fp.get(), version, description, region, zone, serial, consoleType);
 }
 
 bool IsBIOSAvailable(const std::string& full_path)
@@ -342,7 +345,7 @@ bool LoadBIOS()
 	if (filesize <= 0)
 		return false;
 
-	LoadBiosVersion(fp.get(), BiosVersion, BiosDescription, BiosRegion, BiosZone, BiosSerial);
+	LoadBiosVersion(fp.get(), BiosVersion, BiosDescription, BiosRegion, BiosZone, BiosSerial, BiosConsoleType);
 
 	BiosRom.resize(Ps2MemSize::Rom);
 

@@ -1267,7 +1267,9 @@ void cdvdReset()
 		}
 	}
 
-	readAndDecryptKeyStore(1); // 0: dev, 1: retail, 2: proto?, 3: arcade
+	const int ks_idx = (BiosConsoleType == 'D') ? 0 : (BiosConsoleType == 'Z' ? 3 : 1);
+	DevCon.WriteLn(Color_StrongGreen, "CDVD: KeyStore set %d (BiosConsoleType='%c')", ks_idx, BiosConsoleType);
+	readAndDecryptKeyStore(ks_idx); // 0: dev, 1: retail, 2: proto?, 3: arcade
 	cdvd.mecha_state = MECHA_STATE_READY;
 }
 

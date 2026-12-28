@@ -775,5 +775,9 @@ void MemoryCardProtocol::AuthKeySelect()
 	{
 		key = cex_key;
 	}
+	else if (data == 0)
+	{
+		key = dex_key;
+	}
 	The2bTerminator(5);
 }
