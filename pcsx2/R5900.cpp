@@ -381,6 +381,8 @@ static __fi bool _cpuTestInterrupts()
 		return false;
 }
 
+static bool cpuIntsEnabled(int Interrupt);
+
 static __fi void _cpuTestTIMR()
 {
 	cpuRegs.CP0.n.Count += cpuRegs.cycle - cpuRegs.lastCOP0Cycle;
@@ -391,7 +393,9 @@ static __fi void _cpuTestTIMR()
 	// A proper fix would schedule the TIMR to trigger at a specific cycle anytime
 	// the Count or Compare registers are modified.
 
-	if ( (cpuRegs.CP0.n.Status.val & 0x8000) &&
+	// Like any interrupt, it has to wait while interrupts are off or a handler is running:
+	// taken there, it overwrote the state of the handler, which then returned to itself forever.
+	if (cpuIntsEnabled(0x8000) &&
 		cpuRegs.CP0.n.Count >= cpuRegs.CP0.n.Compare && cpuRegs.CP0.n.Count < cpuRegs.CP0.n.Compare+1000 )
 	{
 		Console.WriteLn( Color_Magenta, "timr intr: %x, %x", cpuRegs.CP0.n.Count, cpuRegs.CP0.n.Compare);
